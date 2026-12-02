@@ -36,6 +36,11 @@ jobs:
           echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
           echo "$JAVA_HOME_21_X64/bin" >> "$GITHUB_PATH"
           bash tool/install_flutter_ci.sh
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+        with:
+          packages: 'platform-tools platforms;android-36 build-tools;36.0.0 ndk;28.2.13676358'
+          log-accepted-android-sdk-licenses: 'false'
       - name: Check source and tests
         run: |
           flutter --disable-analytics
@@ -46,5 +51,16 @@ jobs:
           dart tool/check_native_watch.dart
       - name: Compile Android ARM64 APK (test signing only)
         run: |
-          sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358" > /dev/null
           flutter build apk --release --split-per-abi --target-platform android-arm64
+      - name: Verify test APK
+        run: |
+          apk=build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$apk"
+          "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -P 16 4 "$apk"
+      - name: Upload test-signed APK
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: NicoPocket-android-arm64-test
+          path: build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
+          if-no-files-found: error
+          retention-days: 14
