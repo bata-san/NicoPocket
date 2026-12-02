@@ -48,6 +48,11 @@ jobs:
           echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
           echo "$JAVA_HOME_21_X64/bin" >> "$GITHUB_PATH"
           bash tool/install_flutter_ci.sh
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+        with:
+          packages: 'platform-tools platforms;android-36 build-tools;36.0.0 ndk;28.2.13676358'
+          log-accepted-android-sdk-licenses: 'false'
       - name: Check source and tests
         run: |
           flutter --disable-analytics
@@ -75,7 +80,6 @@ jobs:
           trap 'rm -f "$NICOP_ANDROID_KEYSTORE"' EXIT
           printf '%s' "$KEYSTORE_B64" | base64 --decode > "$NICOP_ANDROID_KEYSTORE"
           unset KEYSTORE_B64
-          sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358" > /dev/null
           flutter build apk --release --split-per-abi --target-platform android-arm64
           apk=NicoPocket-android-arm64.apk
           cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk "$apk"
