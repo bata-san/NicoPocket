@@ -9,26 +9,42 @@ permissions:
   contents: read
 
 concurrency:
-  group: release-${{ github.ref }}
+  group: signed-android-release
   cancel-in-progress: false
 
 jobs:
   publish:
-    if: github.ref_type == 'tag'
+    if: github.ref_type == 'tag' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
     runs-on: ubuntu-24.04
+    timeout-minutes: 35
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-      - name: Validate tag and provision Flutter
+      - name: Check release signing is configured
+        shell: bash
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_RELEASE_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEYSTORE_PASSWORD }}
+          RELEASE_CERT_SHA256: ${{ vars.ANDROID_RELEASE_CERT_SHA256 }}
+        run: |
+          if [[ -z "$KEYSTORE_B64" || -z "$KEYSTORE_PASSWORD" || ! "$RELEASE_CERT_SHA256" =~ ^[0-9a-f]{64}$ ]]; then
+            echo '::error::Configure Android release signing (two secrets and certificate variable) as documented in README.md.'
+            exit 1
+          fi
+      - name: Determine release version and provision Flutter
         shell: bash
         run: |
           set -euo pipefail
-          [[ ${GITHUB_REF_NAME} =~ ^v(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})$ ]]
           app_version=$(sed -nE 's/^version: ([0-9]+\.[0-9]+\.[0-9]+)\+[1-9][0-9]*$/\1/p' pubspec.yaml)
-          test "v$app_version" = "$GITHUB_REF_NAME"
+          release_tag="v$app_version"
+          [[ "$release_tag" =~ ^v(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})$ ]]
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            test "$release_tag" = "$GITHUB_REF_NAME"
+          fi
+          echo "RELEASE_TAG=$release_tag" >> "$GITHUB_ENV"
           echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
           echo "$JAVA_HOME_21_X64/bin" >> "$GITHUB_PATH"
           temp=$(mktemp -d)
@@ -51,7 +67,7 @@ jobs:
           echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
       - name: Check source and tests
         run: |
-          flutter config --no-analytics
+          flutter --disable-analytics
           flutter pub get --enforce-lockfile
           flutter analyze
           flutter test
@@ -89,5 +105,21 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh release create "$GITHUB_REF_NAME" NicoPocket-android-arm64.apk \
-            --verify-tag --title "NicoPocket $GITHUB_REF_NAME" --generate-notes --latest
+          tag_ref="refs/tags/$RELEASE_TAG"
+          refs=$(git ls-remote origin "$tag_ref" "$tag_ref^{}")
+          current_commit=$(printf '%s\n' "$refs" | awk -v ref="$tag_ref" '$2 == ref { plain=$1 } $2 == ref "^{}" { peeled=$1 } END { print peeled ? peeled : plain }')
+          checkout_commit=$(git rev-parse HEAD)
+          if [[ -n "$current_commit" ]]; then
+            if [[ "$current_commit" != "$checkout_commit" ]]; then
+              echo "::error::Tag $RELEASE_TAG already points to a different commit. Increment pubspec.yaml instead of moving it."
+              exit 1
+            fi
+            tag_args=(--verify-tag)
+          elif [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            echo "::error::The triggering tag no longer exists."
+            exit 1
+          else
+            tag_args=(--target "$checkout_commit")
+          fi
+          gh release create "$RELEASE_TAG" NicoPocket-android-arm64.apk \
+            "${tag_args[@]}" --title "NicoPocket $RELEASE_TAG" --generate-notes
