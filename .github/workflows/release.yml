@@ -47,30 +47,15 @@ jobs:
           echo "RELEASE_TAG=$release_tag" >> "$GITHUB_ENV"
           echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
           echo "$JAVA_HOME_21_X64/bin" >> "$GITHUB_PATH"
-          temp=$(mktemp -d)
-          base=https://storage.googleapis.com/flutter_infra_release
-          curl --fail --silent --show-error --retry 3 "$base/releases/releases_linux.json" -o "$temp/catalog.json"
-          python3 - "$temp/catalog.json" > "$temp/archive-info" <<'PY'
-          import json, re, sys
-          d = json.load(open(sys.argv[1]))
-          r = next(x for x in d["releases"] if x["version"] == "3.50.1" and x["channel"] == "stable")
-          assert re.fullmatch(r"[a-f0-9]{64}", r["sha256"])
-          assert r["archive"] == "stable/linux/flutter_linux_3.50.1-stable.tar.xz"
-          print(r["sha256"])
-          print(r["archive"])
-          PY
-          mapfile -t info < "$temp/archive-info"
-          curl --fail --silent --show-error --retry 3 "$base/releases/${info[1]}" -o "$temp/flutter.tar.xz"
-          (cd "$temp"; echo "${info[0]}  flutter.tar.xz" | sha256sum -c)
-          tar -xJf "$temp/flutter.tar.xz" -C "$RUNNER_TEMP"
-          rm -rf "$temp"
-          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+          bash tool/install_flutter_ci.sh
       - name: Check source and tests
         run: |
           flutter --disable-analytics
           flutter pub get --enforce-lockfile
           flutter analyze
           flutter test
+          dart --enable-asserts tool/check_release_metadata.dart
+          dart tool/check_native_watch.dart
       - name: Build and verify signed APK
         shell: bash
         env:

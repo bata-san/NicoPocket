@@ -20,8 +20,11 @@ public final class MainActivity extends FlutterActivity {
     }
 
     @Override
+    @androidx.annotation.OptIn(markerClass = androidx.media3.common.util.UnstableApi.class)
     public void configureFlutterEngine(@NonNull FlutterEngine engine) {
         super.configureFlutterEngine(engine);
+        engine.getPlatformViewsController().getRegistry().registerViewFactory(
+                "nicopocket/hls", new HlsPlayerFactory(engine.getDartExecutor().getBinaryMessenger()));
         updater = new AppUpdater(this);
         updateChannel = new MethodChannel(engine.getDartExecutor().getBinaryMessenger(), "nicopocket/update");
         updateChannel.setMethodCallHandler(updater::handle);

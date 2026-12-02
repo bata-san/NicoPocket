@@ -11,6 +11,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'package:webview_flutter_android/webview_flutter_android.dart';
 
+import 'native_watch.dart';
 import 'nico_api.dart';
 import 'update_button.dart';
 
@@ -164,9 +165,14 @@ class _HomeState extends State<Home> {
       ].take(100).toList();
     });
     if (libraryReady) _persist('history', history);
-    await Navigator.of(
-      context,
-    ).push<void>(MaterialPageRoute(builder: (_) => Watch(video: video)));
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => NativeWatch(
+          video: video,
+          official: (_) => Watch(video: video),
+        ),
+      ),
+    );
   }
 
   Future<void> submit(String value) async {
@@ -471,9 +477,8 @@ Future<void> openExternal(BuildContext context, Uri uri) async {
     // Host tests do not register the external launcher.
   }
   if (!opened && context.mounted) {
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(const SnackBar(content: Text('ブラウザを開けませんでした。')));
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text('ブラウザを開けませんでした。')));
   }
 }
 
@@ -587,9 +592,8 @@ class _WatchState extends State<Watch> {
                 ClipboardData(text: widget.video.watch.toString()),
               );
               if (context.mounted) {
-                ScaffoldMessenger.of(
-                  context,
-                ).showSnackBar(const SnackBar(content: Text('URLをコピーしました')));
+                ScaffoldMessenger.of(context)
+                    .showSnackBar(const SnackBar(content: Text('URLをコピーしました')));
               }
             },
           ),

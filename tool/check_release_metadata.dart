@@ -1,4 +1,6 @@
-import '../lib/release_metadata.dart';
+import 'dart:io';
+
+import 'package:nicopocket/release_metadata.dart';
 
 Map<String, Object> fake({
   String tag = 'v0.10.0',
@@ -40,7 +42,7 @@ void main() {
     }
     throw StateError('Accepted invalid release metadata');
   }
-  print(
+  stdout.writeln(
     'Release metadata: newer, same, older, malformed, foreign URL, oversized, draft, prerelease all passed',
   );
 }
