@@ -36,7 +36,8 @@ flutter build apk --release --split-per-abi --target-platform android-arm64
    ```
 2. GitHub Actions の Repository secrets に、PKCS#12 ファイルを Base64 にした一行を `ANDROID_RELEASE_KEYSTORE_BASE64`、そのパスワードを `ANDROID_RELEASE_KEYSTORE_PASSWORD` として登録します。鍵・Base64・パスワードはコミットしないでください。
 3. `keytool -list -v -keystore nicopocket-release.p12 -alias nicopocket` で表示した証明書の SHA-256 を、コロンなしの小文字64桁にして Repository variable `ANDROID_RELEASE_CERT_SHA256` に登録します。
-4. `pubspec.yaml` のバージョンとビルド番号を増やし、コミット後に同じ名前のタグ（例: `v0.2.0`）を push します。署名付きビルドを検証して公開します。ビルド番号はリリースごとに増やし、署名鍵は変更しません。
+4. [Actions → Signed Android release](https://github.com/bata-san/NicoPocket/actions/workflows/release.yml) でブランチ `main` を選び、「Run workflow」を押します。Actions が `pubspec.yaml` からタグ名を決め、テスト・署名・検証を終えてから、ビルド対象コミットにタグを付けて APK を GitHub Releases に公開します。
+5. 次のリリースでは `pubspec.yaml` のバージョンとビルド番号を両方増やします。タグを先に push して自動実行する運用も使えます。すでに公開した版のタグ・APK は差し替えず、署名鍵は使い続けてください。
 
 ## 通信・データ
 
