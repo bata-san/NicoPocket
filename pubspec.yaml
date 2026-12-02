@@ -1,0 +1,21 @@
+name: nicopocket
+description: Unofficial viewer for public Niconico videos.
+publish_to: none
+version: 0.2.0+2
+environment:
+  sdk: ^3.10.0
+dependencies:
+  flutter:
+    sdk: flutter
+  http: ^1.5.0
+  shared_preferences: 2.5.4
+  webview_flutter: 4.14.1
+  webview_flutter_android: 4.14.1
+  url_launcher: 6.3.2
+dev_dependencies:
+  shared_preferences_platform_interface: ^2.4.2
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+flutter:
+  uses-material-design: true

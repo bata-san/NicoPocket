@@ -1,0 +1,93 @@
+name: Signed Android release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Validate tag and provision Flutter
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ ${GITHUB_REF_NAME} =~ ^v(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})$ ]]
+          app_version=$(sed -nE 's/^version: ([0-9]+\.[0-9]+\.[0-9]+)\+[1-9][0-9]*$/\1/p' pubspec.yaml)
+          test "v$app_version" = "$GITHUB_REF_NAME"
+          echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME_21_X64/bin" >> "$GITHUB_PATH"
+          temp=$(mktemp -d)
+          base=https://storage.googleapis.com/flutter_infra_release
+          curl --fail --silent --show-error --retry 3 "$base/releases/releases_linux.json" -o "$temp/catalog.json"
+          python3 - "$temp/catalog.json" > "$temp/archive-info" <<'PY'
+          import json, re, sys
+          d = json.load(open(sys.argv[1]))
+          r = next(x for x in d["releases"] if x["version"] == "3.50.1" and x["channel"] == "stable")
+          assert re.fullmatch(r"[a-f0-9]{64}", r["sha256"])
+          assert r["archive"] == "stable/linux/flutter_linux_3.50.1-stable.tar.xz"
+          print(r["sha256"])
+          print(r["archive"])
+          PY
+          mapfile -t info < "$temp/archive-info"
+          curl --fail --silent --show-error --retry 3 "$base/releases/${info[1]}" -o "$temp/flutter.tar.xz"
+          (cd "$temp"; echo "${info[0]}  flutter.tar.xz" | sha256sum -c)
+          tar -xJf "$temp/flutter.tar.xz" -C "$RUNNER_TEMP"
+          rm -rf "$temp"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - name: Check source and tests
+        run: |
+          flutter config --no-analytics
+          flutter pub get --enforce-lockfile
+          flutter analyze
+          flutter test
+      - name: Build and verify signed APK
+        shell: bash
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_RELEASE_KEYSTORE_BASE64 }}
+          NICOP_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEYSTORE_PASSWORD }}
+          NICOP_ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEYSTORE_PASSWORD }}
+          NICOP_ANDROID_KEY_ALIAS: nicopocket
+          NICOP_REQUIRE_RELEASE_SIGNING: '1'
+          RELEASE_CERT_SHA256: ${{ vars.ANDROID_RELEASE_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          test -n "$KEYSTORE_B64"
+          test -n "$NICOP_ANDROID_KEYSTORE_PASSWORD"
+          [[ "$RELEASE_CERT_SHA256" =~ ^[0-9a-f]{64}$ ]]
+          umask 077
+          export NICOP_ANDROID_KEYSTORE="$RUNNER_TEMP/nicopocket-release.p12"
+          trap 'rm -f "$NICOP_ANDROID_KEYSTORE"' EXIT
+          printf '%s' "$KEYSTORE_B64" | base64 --decode > "$NICOP_ANDROID_KEYSTORE"
+          unset KEYSTORE_B64
+          sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358" > /dev/null
+          flutter build apk --release --split-per-abi --target-platform android-arm64
+          apk=NicoPocket-android-arm64.apk
+          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk "$apk"
+          tools_path="$ANDROID_HOME/build-tools/36.0.0"
+          "$tools_path/apksigner" verify --print-certs "$apk" > "$RUNNER_TEMP/apk-certs"
+          actual=$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' "$RUNNER_TEMP/apk-certs")
+          test "$actual" = "$RELEASE_CERT_SHA256"
+          "$tools_path/zipalign" -c -P 16 4 "$apk"
+      - name: Publish verified APK to GitHub Releases
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release create "$GITHUB_REF_NAME" NicoPocket-android-arm64.apk \
+            --verify-tag --title "NicoPocket $GITHUB_REF_NAME" --generate-notes --latest

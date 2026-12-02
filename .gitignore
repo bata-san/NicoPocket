@@ -1,0 +1,16 @@
+.dart_tool/
+.flutter-plugins-dependencies
+build/
+.idea/
+android/.gradle/
+android/local.properties
+android/app/src/main/java/io/flutter/plugins/GeneratedPluginRegistrant.java
+*.iml
+
+# Local signing material and distribution outputs
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.apk
+key.properties

@@ -1,0 +1,1 @@
+Flutter SDK templates and Gradle wrapper originate from the Flutter SDK and Gradle distributions. No nicoid Re code or assets are included.
